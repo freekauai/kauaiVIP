@@ -115,16 +115,28 @@ paste, retype them as plain ASCII.
 
 ## Disk space
 
-Drifted back down: **13 GB free of 228 GB (94% full)** as of 2026-09-20 —
-enough to archive, but check before long builds. If a build dies with
-`database or disk is full`, the fix is still:
+**19 GB free of 228 GB (91% full)** after a 2026-09-20 reclaim. Enough to
+archive; check before long builds with `df -h /System/Volumes/Data`. If a
+build dies with `database or disk is full`:
 
 ```bash
 rm -rf ~/Library/Developer/Xcode/DerivedData/vip_2026-*
 ```
 
-Check with `df -h /System/Volumes/Data`. Known large and NOT safe to delete:
-`/Library/Developer/CoreSimulator` (iOS runtime, in use).
+…but note DerivedData is small now (~150 MB) — it is NOT where the space goes.
+Where it actually goes (measured 2026-09-20, don't re-hunt):
+
+- `~/Library/Developer/Xcode/iOS DeviceSupport` — cleared (was 6.4 GB, one
+  iOS 27-beta entry for the iPhone). Refills on next device connect; safe to
+  clear again.
+- `~/Library/Application Support/Claude/vm_bundles/claudevm.bundle` — **10 GB**,
+  the Claude desktop app's VM image for VM sessions. App-managed; deleting it
+  means a 10 GB re-download if VM sessions are used. User's call, not ours.
+- `~/Downloads` — 3.3 GB (music stems, a concert video). User's call.
+- `~/Library/Caches/Google` — 1.5 GB Chrome cache; regenerates.
+- `/Library/Developer/CoreSimulator/Volumes` shows 16 GB but that's a mounted
+  runtime image (the one iOS 26.5 runtime is 7.9 GB on disk). Not deletable.
+- `xcrun simctl delete unavailable` — run; nothing stale was left.
 
 ## Reminders that bit us before
 
