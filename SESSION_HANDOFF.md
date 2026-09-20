@@ -1,6 +1,6 @@
 # Session handoff — RunSheet (KauaiVIP2026)
 
-_Last updated: 2026-08-30_
+_Last updated: 2026-09-20_
 
 Read `CLAUDE.md` at `~/Desktop/vip 2026/CLAUDE.md` first — it has the project
 layout, the nested-repo trap, and the hard rules. This file is only the
@@ -8,20 +8,20 @@ layout, the nested-repo trap, and the hard rules. This file is only the
 
 ## Where things stand
 
-**Version 1.5.4, build 3** — committed, tagged, pushed, working tree clean,
-**uploaded to App Store Connect as 1.5.4 (3)** (renamed from 1.5.3 in Xcode,
-archived from the GUI on 2026-08-30).
+**Version 1.5.5, build 1** — committed, tagged, pushed, working tree clean,
+archive built and waiting in Xcode's Organizer. (1.5.4 (3) was uploaded on
+2026-08-30; 1.5.5 adds the corrected splash + first-launch timing fixes.)
 
 | | |
 |---|---|
-| HEAD | `3849638` "Version 1.5.4 (build 3)" |
-| Tag | `v1.5.4-build3` |
+| HEAD | `d7b7ce5` "Version 1.5.5 (build 1)" |
+| Tag | `v1.5.5-build1` |
 | Remote | in sync with `origin/main` (`git@github.com:freekauai/kauaiVIP.git`) |
-| Archive | `~/Library/Developer/Xcode/Archives/2026-08-30/` (GUI archive, 1:10 PM) — uploaded; older CLI archives under 2026-08-09 are dead, delete from Organizer |
+| Archive | `~/Library/Developer/Xcode/Archives/2026-09-20/RunSheet 1.5.5 (1).xcarchive` — verified stamped 1.5.5 (1), BackupBeep.wav + EngineStart.wav in bundle. Older archives (2026-08-09, 2026-08-30) are dead — delete from Organizer |
 
-**Status: UPLOADED as 1.5.4 (3). Remaining: create the 1.5.4 version entry in App Store Connect, attach the build, paste the texts below, submit for review.**
+**Status: 1.5.5 (1) archived, NOT yet uploaded. Next: Organizer → Validate → Upload, then the 1.5.5 version entry in App Store Connect.**
 
-## Post-upload work on main (NOT in the uploaded 1.5.4 (3))
+## What 1.5.5 (1) adds over 1.5.4 (3)
 
 - 2026-09-20 — Splash choreography fixed: the SUV artwork faces LEFT, so the
   old version drove in/out *backwards*. Now it reverses in from the left
@@ -31,7 +31,7 @@ archived from the GUI on 2026-08-30).
   first-launch keyboard focus and the Face ID auto-prompt so neither pops up
   over the animation. Verified by video capture (`simctl recordVideo` +
   AVAssetImageGenerator frames — plain screenshots are too slow on this sim).
-  Ships in the next build.
+  Included in the 1.5.5 (1) archive.
 
 ## Why 1.5.3 and not 1.5.2 (2) — IMPORTANT
 
@@ -85,9 +85,10 @@ Known non-issues, on record:
 
 ## Next steps
 
-1. ~~Archive + upload~~ — done, build 1.5.4 (3) is in App Store Connect.
-2. In App Store Connect, create the **1.5.4** version entry, attach build 3.
-3. Paste the texts below, submit for review.
+1. Xcode → Window → Organizer → select **RunSheet 1.5.5 (1)** →
+   **Validate App** → **Distribute App → App Store Connect → Upload**.
+2. In App Store Connect, create the **1.5.5** version entry, attach build 1.
+3. Paste the texts below (add a line about the splash if desired), submit.
 
 ### "What's New" (release notes field, 4,000-char limit)
 
@@ -114,8 +115,8 @@ paste, retype them as plain ASCII.
 
 ## Disk space
 
-Improved since last session: **35 GB free of 228 GB (83% full)** — plenty for
-builds. If it drifts back down and a build dies with
+Drifted back down: **13 GB free of 228 GB (94% full)** as of 2026-09-20 —
+enough to archive, but check before long builds. If a build dies with
 `database or disk is full`, the fix is still:
 
 ```bash
