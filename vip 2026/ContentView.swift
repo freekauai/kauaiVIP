@@ -160,7 +160,7 @@ private struct LockScreenView: View {
             // has faded, so the system sheet appears over the branded lock
             // screen instead of floating on the white SUV artwork.
             Task {
-                try? await Task.sleep(nanoseconds: 2_400_000_000)
+                try? await Task.sleep(nanoseconds: UInt64((SplashView.totalDuration + 0.2) * 1_000_000_000))
                 await authManager.authenticate()
             }
         }
@@ -168,21 +168,28 @@ private struct LockScreenView: View {
 }
 
 // MARK: - Splash Screen
-/// Branded launch splash: the SUV drives in from off-screen left (engine
-/// sound, leaning into the acceleration), settles into an idle bob while the
-/// wordmark and tagline stagger in, then drives off to the right as the app
-/// is revealed. Calls `onFinished` when the app should be shown (~3s).
+/// Branded launch splash. The SUV artwork faces LEFT, so forward = leftward:
+/// it REVERSES in from off-screen left (rear-first, backup beeps), settles
+/// into an engine-idle bob while the wordmark staggers in, rocks as it drops
+/// into gear, then pulls away FORWARD off the left edge with an engine rev as
+/// the app is revealed. Calls `onFinished` when the app should show (~3s).
 struct SplashView: View {
     var onFinished: () -> Void = {}
 
-    @State private var driveIn  = false   // off-screen left → centered
+    /// Wall-clock length of the splash (timeline ≈2.97s + 0.4s fade). Views
+    /// underneath that auto-present system UI (keyboard, Face ID sheet) wait
+    /// this long, otherwise that UI pops up over the SUV mid-animation.
+    static let totalDuration: TimeInterval = 3.4
+
+    @State private var reverseIn = false   // off-screen left → centered (backing in)
     @State private var showWordmark = false
     @State private var showTagline  = false
     @State private var showCredit   = false
-    @State private var idling   = false   // gentle engine-idle bob
-    @State private var backUp   = false   // reverses out of the "spot" first
-    @State private var driveOut = false   // …then pulls away off-screen right
-    @State private var player: AVAudioPlayer? = nil
+    @State private var idling   = false    // gentle engine-idle bob
+    @State private var inGear   = false    // tiny rock back as it drops into drive
+    @State private var driveOut = false    // centered → off-screen LEFT (forward)
+    @State private var beepPlayer:   AVAudioPlayer? = nil
+    @State private var enginePlayer: AVAudioPlayer? = nil
 
     var body: some View {
         GeometryReader { geo in
@@ -192,8 +199,8 @@ struct SplashView: View {
                 VStack(spacing: 0) {
                     Spacer()
 
-                    // SUV: drive-in / idle bob / drive-out are separate layers
-                    // so the repeating bob can't fight the one-shot moves.
+                    // Idle bob is its own layer so the repeating animation can't
+                    // fight the one-shot moves applied outside it.
                     Image("RunSheetVehicle")
                         .resizable()
                         .scaledToFit()
@@ -203,12 +210,14 @@ struct SplashView: View {
                                    ? .easeInOut(duration: 0.22).repeatForever(autoreverses: true)
                                    : .default,
                                    value: idling)
+                        // Pitch: positive = nose (left side) up. Forward launch
+                        // lifts the nose; reversing/braking dips it.
                         .rotationEffect(.degrees(driveOut ? 2.5
-                                                 : backUp ? -1.5
-                                                 : (driveIn ? 0 : -3)))
-                        .offset(x: driveOut ? geo.size.width
-                                            : backUp ? -44
-                                            : (driveIn ? 0 : -geo.size.width))
+                                                 : inGear ? -1.0
+                                                 : (reverseIn ? 0 : -2.5)))
+                        .offset(x: driveOut ? -geo.size.width
+                                            : inGear ? 8
+                                            : (reverseIn ? 0 : -geo.size.width))
                         .accessibilityLabel("RunSheet")
 
                     // Wordmark + tagline (matches the in-app rounded-black style)
@@ -250,17 +259,16 @@ struct SplashView: View {
     private func runTimeline() async {
         // Reduce Motion: skip the theatrics — show everything, brief hold, done.
         if UIAccessibility.isReduceMotionEnabled {
-            driveIn = true; showWordmark = true; showTagline = true; showCredit = true
+            reverseIn = true; showWordmark = true; showTagline = true; showCredit = true
             try? await Task.sleep(nanoseconds: 1_500_000_000)
             onFinished()
             return
         }
 
-        playEngineSound()
-
-        // Drive in: heavier spring so the SUV overshoots a touch and settles.
+        // Back it in: backup beeps + a heavier spring so it overshoots and settles.
+        beepPlayer = play("BackupBeep", volume: 0.5)
         withAnimation(.spring(response: 0.85, dampingFraction: 0.72).delay(0.05)) {
-            driveIn = true
+            reverseIn = true
         }
 
         try? await Task.sleep(nanoseconds: 550_000_000)
@@ -274,33 +282,35 @@ struct SplashView: View {
         try? await Task.sleep(nanoseconds: 250_000_000)
         idling = true
 
-        // Hold, then back out of the spot… and pull away forward.
-        try? await Task.sleep(nanoseconds: 1_250_000_000)
+        // Hold, drop into gear (tiny rock back + engine rev), then pull away forward.
+        try? await Task.sleep(nanoseconds: 1_200_000_000)
         idling = false
-        withAnimation(.easeInOut(duration: 0.35)) { backUp = true }
+        enginePlayer = play("EngineStart", volume: 0.65)
+        withAnimation(.easeInOut(duration: 0.18)) { inGear = true }
 
-        try? await Task.sleep(nanoseconds: 430_000_000)
+        try? await Task.sleep(nanoseconds: 220_000_000)
         withAnimation(.easeIn(duration: 0.5)) { driveOut = true }
 
         try? await Task.sleep(nanoseconds: 450_000_000)
         onFinished()
     }
 
-    // MARK: Engine sound
+    // MARK: Sounds
     /// `.ambient` = respects the silent switch and mixes with (never
     /// interrupts) whatever the driver is already playing.
-    private func playEngineSound() {
-        guard let url = Bundle.main.url(forResource: "EngineStart", withExtension: "wav") else {
+    private func play(_ name: String, volume: Float) -> AVAudioPlayer? {
+        guard let url = Bundle.main.url(forResource: name, withExtension: "wav") else {
             #if DEBUG
-            print("🔇 EngineStart.wav missing from bundle")
+            print("🔇 \(name).wav missing from bundle")
             #endif
-            return
+            return nil
         }
         try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
         try? AVAudioSession.sharedInstance().setActive(true)
-        player = try? AVAudioPlayer(contentsOf: url)
-        player?.volume = 0.65
-        player?.play()
+        let p = try? AVAudioPlayer(contentsOf: url)
+        p?.volume = volume
+        p?.play()
+        return p
     }
 }
 

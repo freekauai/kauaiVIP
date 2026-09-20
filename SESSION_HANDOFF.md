@@ -21,6 +21,18 @@ archived from the GUI on 2026-08-30).
 
 **Status: UPLOADED as 1.5.4 (3). Remaining: create the 1.5.4 version entry in App Store Connect, attach the build, paste the texts below, submit for review.**
 
+## Post-upload work on main (NOT in the uploaded 1.5.4 (3))
+
+- 2026-09-20 — Splash choreography fixed: the SUV artwork faces LEFT, so the
+  old version drove in/out *backwards*. Now it reverses in from the left
+  (rear-first, backup beeps), idles, rocks into gear, and pulls away FORWARD
+  off the left edge with the engine rev. Two sounds: `BackupBeep.wav` (entry)
+  + `EngineStart.wav` (exit). `SplashView.totalDuration` (3.4s) gates the
+  first-launch keyboard focus and the Face ID auto-prompt so neither pops up
+  over the animation. Verified by video capture (`simctl recordVideo` +
+  AVAssetImageGenerator frames — plain screenshots are too slow on this sim).
+  Ships in the next build.
+
 ## Why 1.5.3 and not 1.5.2 (2) — IMPORTANT
 
 The 1.5.2 (2) upload was **rejected by App Store Connect** (errors 90062 +

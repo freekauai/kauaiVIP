@@ -89,7 +89,15 @@ struct DriverNameSetupView: View {
                     .padding(.bottom, 48)
             }
         }
-        .onAppear { fieldFocused = true }
+        .onAppear {
+            // Focus AFTER the launch splash — an immediate focus raises the
+            // keyboard over the SUV animation (the keyboard is a system layer
+            // above the splash view).
+            Task {
+                try? await Task.sleep(nanoseconds: UInt64((SplashView.totalDuration + 0.1) * 1_000_000_000))
+                fieldFocused = true
+            }
+        }
     }
 
     private func saveName() {
