@@ -69,7 +69,8 @@ struct MainView: View {
                         onWeather: { activeModal = .weather },
                         onMap:     { activeModal = .map },
                         onTraffic: { activeModal = .traffic },
-                        onStats:   { activeModal = .stats }
+                        onStats:   { activeModal = .stats },
+                        onFlights: { activeModal = .flights }
                     )
 
                     // ── Scrollable Content ────────────────────────────

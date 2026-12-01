@@ -17,7 +17,8 @@ struct StatsView: View {
         case monthly = "Monthly"
     }
 
-    private var allTrips: [Trip] { store.periods.flatMap(\.trips) }
+    /// Stats count ACTIVE trips only — inactive ones are excluded everywhere.
+    private var allTrips: [Trip] { store.periods.flatMap(\.activeTrips) }
 
     var body: some View {
         NavigationStack {
@@ -83,7 +84,7 @@ struct StatsView: View {
             sections = [("All Trips", allTrips)]
             filename = "RunSheet_AllTime.pdf"
         case .periods:
-            sections = store.periods.map { ($0.label, $0.trips) }
+            sections = store.periods.map { ($0.label, $0.activeTrips) }
             filename = "RunSheet_Periods.pdf"
         case .monthly:
             sections = monthlyGroups()
@@ -183,7 +184,7 @@ struct StatsView: View {
 
                 ForEach(Array(store.periods.enumerated()), id: \.element.id) { idx, period in
                     // store.periods is newest-first, so the next element is the previous period.
-                    let prevCount = idx + 1 < store.periods.count ? store.periods[idx + 1].trips.count : nil
+                    let prevCount = idx + 1 < store.periods.count ? store.periods[idx + 1].activeTrips.count : nil
                     periodSection(period, previousTripCount: prevCount)
                 }
             }
@@ -192,13 +193,13 @@ struct StatsView: View {
 
     private func periodSection(_ period: PayPeriod, previousTripCount: Int?) -> some View {
         VStack(spacing: 0) {
-            sectionHeader(period.label, current: period.trips.count, previous: previousTripCount)
+            sectionHeader(period.label, current: period.activeTrips.count, previous: previousTripCount)
 
             AppCard {
                 HStack(spacing: 0) {
-                    BigStat(label: "Trips",   value: "\(period.trips.count)",          color: AppTheme.textPrimary)
+                    BigStat(label: "Trips",   value: "\(period.activeTrips.count)",          color: AppTheme.textPrimary)
                     Divider().frame(height: 44).background(AppTheme.oceanLight).padding(.horizontal, 12)
-                    BigStat(label: "Charter", value: "\(charterTrips(period.trips))",  color: AppTheme.success)
+                    BigStat(label: "Charter", value: "\(charterTrips(period.activeTrips))",  color: AppTheme.success)
                     Divider().frame(height: 44).background(AppTheme.oceanLight).padding(.horizontal, 12)
                     BigStat(label: "Length",  value: "\(period.dayCount)d",             color: AppTheme.info)
                 }
@@ -208,7 +209,7 @@ struct StatsView: View {
             AppCard {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Charter Hours").labelStyle()
-                    Text(charterHoursFormatted(period.trips))
+                    Text(charterHoursFormatted(period.activeTrips))
                         .font(.system(size: 36, weight: .black, design: .rounded))
                         .foregroundColor(AppTheme.warning)
                 }
@@ -216,16 +217,16 @@ struct StatsView: View {
             .padding(.horizontal, AppTheme.screenPad)
             .padding(.top, AppTheme.cardSpacing)
 
-            if !period.trips.isEmpty {
+            if !period.activeTrips.isEmpty {
                 SectionLabel(text: "By Service Type")
-                serviceBreakdown(trips: period.trips)
+                serviceBreakdown(trips: period.activeTrips)
                     .padding(.horizontal, AppTheme.screenPad)
 
                 SectionLabel(text: "By Vehicle")
-                vehicleBreakdown(trips: period.trips)
+                vehicleBreakdown(trips: period.activeTrips)
                     .padding(.horizontal, AppTheme.screenPad)
 
-                placeSection(trips: period.trips)
+                placeSection(trips: period.activeTrips)
             }
 
             Divider()
@@ -465,10 +466,7 @@ struct StatsView: View {
             .filter { $0.service == .charter }
             .compactMap(\.charterDuration)
             .reduce(0.0, +)
-        guard total > 0 else { return "--" }
-        let h = Int(total) / 3_600
-        let m = (Int(total) % 3_600) / 60
-        return m > 0 ? "\(h)h \(m)m" : "\(h)h"
+        return formatDurationHM(total)   // same formatter as TripStats / PDFs
     }
 
     private func monthlyGroups() -> [(String, [Trip])] {

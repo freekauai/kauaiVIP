@@ -9,15 +9,16 @@ struct NewPeriodView: View {
     @EnvironmentObject var store: TimesheetStore
     @Environment(\.dismiss) var dismiss
 
-    @State private var startDate = Date()
-    @State private var endDate   = Calendar.current.date(byAdding: .day, value: 14, to: Date()) ?? Date()
+    @State private var startDate = PeriodCalendar.nextStart(after: [])
+    @State private var endDate   = PeriodCalendar.suggestedEnd(for: PeriodCalendar.nextStart(after: []))
+    @State private var didSeedDates = false
     @State private var showAlert  = false
     @State private var alertMsg   = ""
 
     private var dayCount: Int {
-        max(0, Calendar.current.dateComponents([.day], from: startDate, to: endDate).day.map { $0 + 1 } ?? 0)
+        PeriodCalendar.dayCount(from: startDate, to: endDate)
     }
-    private var isValid: Bool { (14...16).contains(dayCount) && endDate > startDate }
+    private var isValid: Bool { PeriodCalendar.isValid(start: startDate, end: endDate) }
 
     var body: some View {
         NavigationStack {
@@ -42,7 +43,8 @@ struct NewPeriodView: View {
                                         .labelsHidden()
                                         .tint(AppTheme.coral)
                                         .onChange(of: startDate) { _, newDate in
-                                            endDate = Calendar.current.date(byAdding: .day, value: 14, to: newDate) ?? endDate
+                                            // Snap to the semi-monthly end (1st → 15th, 16th → month end).
+                                            endDate = PeriodCalendar.suggestedEnd(for: newDate)
                                         }
                                 }
 
@@ -72,7 +74,7 @@ struct NewPeriodView: View {
                                 Image(systemName: "info.circle.fill")
                                     .foregroundColor(AppTheme.info)
                                     .font(.system(size: 18))
-                                Text("Pay periods must be **14 to 16 days** to align with RunSheet's bi-monthly schedule. Start dates should fall on the 1st or 16th of each month.")
+                                Text("Pay periods run **1st–15th** and **16th–end of month** (14–16 days; 13 for late February). Pick a start date and the end date fills in.")
                                     .font(.system(size: 13))
                                     .foregroundColor(AppTheme.textSecondary)
                                     .fixedSize(horizontal: false, vertical: true)
@@ -98,6 +100,13 @@ struct NewPeriodView: View {
                     }
                     .padding(AppTheme.screenPad)
                 }
+            }
+            .onAppear {
+                // Pre-fill with the period right after the latest one.
+                guard !didSeedDates else { return }
+                didSeedDates = true
+                startDate = PeriodCalendar.nextStart(after: store.periods)
+                endDate   = PeriodCalendar.suggestedEnd(for: startDate)
             }
             .navigationTitle("New Pay Period")
             .navigationBarTitleDisplayMode(.inline)
@@ -149,18 +158,20 @@ struct NewPeriodView: View {
     // MARK: - Overlap Check
     private var hasOverlap: Bool {
         store.periods.contains { existing in
-            !(endDate < existing.startDate || startDate > existing.endDate)
+            PeriodCalendar.overlaps(startDate, endDate, existing.startDate, existing.endDate)
         }
     }
 
     // MARK: - Create
     private func createPeriod() {
         guard isValid else {
-            alertMsg = "Period must be between 14 and 16 days."
+            alertMsg = "Period must be \(PeriodCalendar.lengthRule)."
             showAlert = true
             return
         }
-        let period = PayPeriod(startDate: startDate, endDate: endDate)
+        let cal = Calendar.current
+        let period = PayPeriod(startDate: cal.startOfDay(for: startDate),
+                               endDate:   cal.startOfDay(for: endDate))
         store.addPeriod(period)
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         dismiss()

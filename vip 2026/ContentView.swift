@@ -10,13 +10,14 @@ struct ContentView: View {
     @State private var activeModal: AppModal? = nil
 
     enum AppModal: Identifiable {
-        case weather, map, traffic, stats
+        case weather, map, traffic, stats, flights
         var id: String {
             switch self {
             case .weather: return "weather"
             case .map:     return "map"
             case .traffic: return "traffic"
             case .stats:   return "stats"
+            case .flights: return "flights"
             }
         }
     }
@@ -54,6 +55,8 @@ struct ContentView: View {
                             .environmentObject(bridgeService)
                     case .stats:   StatsView()
                             .environmentObject(store)
+                    case .flights: AirportBoardView()
+                            .environmentObject(store)   // sheets don't inherit env objects
                     }
                 }
             }

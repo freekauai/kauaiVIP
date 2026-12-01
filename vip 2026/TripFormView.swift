@@ -17,7 +17,9 @@ struct TripFormView: View {
         guard let period = store.periods.first(where: { $0.id == periodID }) else {
             return Date.distantPast...Date.distantFuture
         }
-        return min(period.startDate, period.endDate)...max(period.startDate, period.endDate)
+        // Whole days — periods may carry a time-of-day from older builds,
+        // which used to make the last day partly unselectable.
+        return PeriodCalendar.dayRange(period.startDate, period.endDate)
     }
     @Environment(\.dismiss) var dismiss
 

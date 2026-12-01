@@ -15,7 +15,7 @@ struct CSVImportView: View {
     @State private var fileName:     String   = ""
     @State private var showPicker    = false
     @State private var startDate     = Calendar.current.startOfDay(for: Date())
-    @State private var endDate       = Calendar.current.date(byAdding: .day, value: 13, to: Calendar.current.startOfDay(for: Date())) ?? Date()
+    @State private var endDate       = PeriodCalendar.suggestedEnd(for: Date())
 
     var body: some View {
         NavigationStack {
@@ -134,7 +134,7 @@ struct CSVImportView: View {
     /// Same warning NewPeriodView shows — non-blocking, the driver decides.
     private var hasOverlap: Bool {
         store.periods.contains { existing in
-            !(endDate < existing.startDate || startDate > existing.endDate)
+            PeriodCalendar.overlaps(startDate, endDate, existing.startDate, existing.endDate)
         }
     }
 
@@ -366,13 +366,15 @@ struct CSVImportView: View {
             parseError = "End date must be on or after start date."
             return
         }
-        // Use day + 1 (inclusive count) — same logic as NewPeriodView.
-        let dayCount = (Calendar.current.dateComponents([.day], from: startDate, to: endDate).day ?? 0) + 1
-        guard (14...16).contains(dayCount) else {
-            parseError = "Pay periods should be 14–16 days (\(dayCount) days selected). Adjust the start or end date."
+        // Same rule as NewPeriodView (shared in PeriodCalendar).
+        let dayCount = PeriodCalendar.dayCount(from: startDate, to: endDate)
+        guard PeriodCalendar.isValid(start: startDate, end: endDate) else {
+            parseError = "Pay periods should be \(PeriodCalendar.lengthRule) — \(dayCount) days selected. Adjust the start or end date."
             return
         }
-        var period   = PayPeriod(startDate: startDate, endDate: endDate)
+        let cal = Calendar.current
+        var period   = PayPeriod(startDate: cal.startOfDay(for: startDate),
+                                 endDate:   cal.startOfDay(for: endDate))
         period.trips = parsedTrips
         // Register any custom vehicles/services the import introduced, so they
         // appear in the Add-Trip picker and Settings rather than being orphaned

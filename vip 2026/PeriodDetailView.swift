@@ -54,7 +54,8 @@ struct PeriodDetailView: View {
                         onWeather: { activeModal = .weather },
                         onMap:     { activeModal = .map },
                         onTraffic: { activeModal = .traffic },
-                        onStats:   { activeModal = .stats }
+                        onStats:   { activeModal = .stats },
+                        onFlights: { activeModal = .flights }
                     )
                     .environmentObject(weatherManager)
 
@@ -268,11 +269,12 @@ struct PeriodDetailView: View {
                     .labelStyle()
 
                 HStack(spacing: 0) {
-                    SummaryMetric(label: "Trips",        value: "\(period.trips.count)",                                   color: AppTheme.textPrimary)
+                    // Active trips only — inactive ones stay listed but don't count.
+                    SummaryMetric(label: "Trips",        value: "\(period.activeTrips.count)",                                   color: AppTheme.textPrimary)
                     Divider().frame(height: 40).background(AppTheme.oceanLight).padding(.horizontal, 10)
-                    SummaryMetric(label: "Airport",      value: "\(period.trips.filter { $0.service == .airport }.count)", color: AppTheme.info)
+                    SummaryMetric(label: "Airport",      value: "\(period.activeTrips.filter { $0.service == .airport }.count)", color: AppTheme.info)
                     Divider().frame(height: 40).background(AppTheme.oceanLight).padding(.horizontal, 10)
-                    SummaryMetric(label: "Charter",      value: "\(period.trips.filter { $0.service == .charter }.count)", color: AppTheme.success)
+                    SummaryMetric(label: "Charter",      value: "\(period.activeTrips.filter { $0.service == .charter }.count)", color: AppTheme.success)
                     Divider().frame(height: 40).background(AppTheme.oceanLight).padding(.horizontal, 10)
                     SummaryMetric(label: "Charter Hrs",  value: period.formattedCharterHours,                              color: AppTheme.warning)
                 }
@@ -542,6 +544,24 @@ struct TripCard: View {
                                     ForEach(Array(chips.dropFirst(2)), id: \.0) { TimeChip(label: $0.0, value: $0.1) }
                                 }
                             }
+                        }
+                    }
+                    // Charter billing — what this trip adds to Charter Hrs.
+                    // Untimed / typo'd charters used to drop out of the total
+                    // silently; now the card says so.
+                    if trip.service == .charter && trip.isActive {
+                        if let billed = trip.charterDuration {
+                            Label("\(formatDurationHM(billed)) billed", systemImage: "clock.badge.checkmark")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundColor(AppTheme.success)
+                                .accessibilityLabel("\(formatDurationHM(billed)) billed charter time")
+                        } else {
+                            Label(trip.hasPUTime && trip.hasDOTime
+                                    ? "Check times — not counted"
+                                    : "Add PU + DO to count hours",
+                                  systemImage: "exclamationmark.triangle.fill")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundColor(AppTheme.warning)
                         }
                     }
                     // Place tags — known places detected in the notes

@@ -18,6 +18,8 @@ struct SettingsView: View {
     @AppStorage("appTheme")          private var appTheme:          String = "blueLight"
     @AppStorage("countdownEnabled")  private var countdownEnabled:  Bool   = true
     @AppStorage("requireBiometrics") private var requireBiometrics: Bool   = false
+    @AppStorage(AirportCatalog.storageKey) private var boardAirport: String = AirportCatalog.defaultCode
+    @State private var customAirportInput: String = ""
 
     @State private var driverNameInput:       String = ""
     @State private var companyInput:          String = ""
@@ -58,6 +60,7 @@ struct SettingsView: View {
                         vehiclesSection
                         servicesSection
                         placesSection
+                        airportSection
                         themeSection
                         countdownSection
                         biometricsSection
@@ -386,6 +389,69 @@ struct SettingsView: View {
             .buttonStyle(.plain)
             .disabled(isEmpty)
         }
+    }
+
+    // MARK: - Flights Board Airport
+
+    private var airportSection: some View {
+        AppCard {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("FLIGHTS BOARD AIRPORT").labelStyle()
+                Text("The airport the ✈️ Flights button opens to.")
+                    .font(.system(size: AppTheme.footnote))
+                    .foregroundColor(AppTheme.textTertiary)
+
+                Picker("Airport", selection: $boardAirport) {
+                    Section("Hawaii") {
+                        ForEach(AirportCatalog.hawaii) { Text($0.label).tag($0.iata) }
+                    }
+                    Section("West Coast") {
+                        ForEach(AirportCatalog.westCoast) { Text($0.label).tag($0.iata) }
+                    }
+                    // A typed code still shows as the current selection.
+                    if AirportCatalog.option(for: boardAirport) == nil {
+                        Section("Custom") {
+                            Text(boardAirport).tag(boardAirport)
+                        }
+                    }
+                }
+                .pickerStyle(.menu)
+                .tint(AppTheme.coral)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                HStack(spacing: 8) {
+                    TextField("Other code (e.g. LAS)", text: $customAirportInput)
+                        .textInputAutocapitalization(.characters)
+                        .autocorrectionDisabled()
+                        .foregroundColor(AppTheme.textPrimary)
+                        .font(.system(size: AppTheme.body))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .background(AppTheme.oceanLight.opacity(0.4))
+                        .cornerRadius(AppTheme.fieldRadius)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: AppTheme.fieldRadius)
+                                .stroke(AppTheme.oceanLight, lineWidth: 1)
+                        )
+                        .onSubmit { useCustomAirport() }
+                    Button("Use") { useCustomAirport() }
+                        .fontWeight(.semibold)
+                        .foregroundColor(AppTheme.coral)
+                        .disabled(AirportCatalog.normalized(customAirportInput) == nil)
+                        .opacity(AirportCatalog.normalized(customAirportInput) == nil ? 0.4 : 1)
+                }
+                Text("Any 3-letter (LAS) or 4-letter (KLAS) airport code works.")
+                    .font(.system(size: AppTheme.footnote))
+                    .foregroundColor(AppTheme.textTertiary)
+            }
+        }
+    }
+
+    private func useCustomAirport() {
+        guard let code = AirportCatalog.normalized(customAirportInput) else { return }
+        // A built-in typed by its 4-letter code maps back to the list entry.
+        boardAirport = AirportCatalog.option(for: code)?.iata ?? code
+        customAirportInput = ""
     }
 
     // MARK: - Theme

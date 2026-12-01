@@ -236,6 +236,8 @@ struct PeriodTopButtons: View {
     let onMap:     () -> Void
     let onTraffic: () -> Void
     let onStats:   () -> Void
+    /// Airport arrivals/departures board. Button hidden when nil.
+    var onFlights: (() -> Void)? = nil
 
     @EnvironmentObject var weatherManager: WeatherManager
 
@@ -272,17 +274,28 @@ struct PeriodTopButtons: View {
                 .overlay(RoundedRectangle(cornerRadius: 10).stroke(AppTheme.oceanLight, lineWidth: 1))
             }
 
+            // Buttons narrow slightly when the 4th (Flights) is shown so the
+            // weather widget keeps room on smaller iPhones.
+            let minW: CGFloat = onFlights == nil ? 56 : 52
+            let maxW: CGFloat = onFlights == nil ? 72 : 66
+
             // ── Map ──────────────────────────────────────────────
             TopButton(icon: "map.fill",              label: "MAP",     color: AppTheme.info,    action: onMap)
-                .frame(minWidth: 56, maxWidth: 72)
+                .frame(minWidth: minW, maxWidth: maxW)
 
             // ── Traffic ──────────────────────────────────────────
             TopButton(icon: "light.beacon.max.fill", label: "TRAFFIC", color: AppTheme.coral,   action: onTraffic)
-                .frame(minWidth: 56, maxWidth: 72)
+                .frame(minWidth: minW, maxWidth: maxW)
+
+            // ── Flights ──────────────────────────────────────────
+            if let onFlights {
+                TopButton(icon: "airplane",          label: "FLIGHTS", color: AppTheme.textPrimary, action: onFlights)
+                    .frame(minWidth: minW, maxWidth: maxW)
+            }
 
             // ── Stats ─────────────────────────────────────────────
             TopButton(icon: "chart.bar.fill",        label: "STATS",   color: AppTheme.success, action: onStats)
-                .frame(minWidth: 56, maxWidth: 72)
+                .frame(minWidth: minW, maxWidth: maxW)
         }
         .padding(.horizontal, AppTheme.screenPad)
         .padding(.vertical, 10)

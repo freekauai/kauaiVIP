@@ -230,14 +230,20 @@ struct Trip: Identifiable, Codable {
     /// driver's actual time on the road — as opposed to `charterDuration`,
     /// which is the billing rule (PU→DO + 1h, LB/BB excluded).
     var dutySpan: TimeInterval? {
+        dutyInterval?.duration
+    }
+
+    /// The duty window as real clock times (first → last entered time).
+    /// `TripStats` merges these across trips so overlapping trips aren't
+    /// counted twice in Duty Hrs.
+    var dutyInterval: DateInterval? {
         let times = orderedTimes
         guard let start = times.first, let end = times.last, end > start else { return nil }
-        let span = end.timeIntervalSince(start)
         // Same data-entry guard as the billing rule: a time typed slightly
         // out of order rolls ~24h "overnight" — exclude it rather than
         // inflating the Duty Hrs stat with a phantom day.
-        guard span < 16 * 3_600 else { return nil }
-        return span
+        guard end.timeIntervalSince(start) < 16 * 3_600 else { return nil }
+        return DateInterval(start: start, end: end)
     }
 
     /// The trip's start time (first chronological field); used for countdowns.
@@ -339,23 +345,106 @@ struct PayPeriod: Identifiable, Codable, Hashable {
         return "\(startFmt) – \(endFmt)"
     }
     var dayCount: Int {
-        Calendar.current.dateComponents([.day], from: startDate, to: endDate).day.map { $0 + 1 } ?? 0
+        PeriodCalendar.dayCount(from: startDate, to: endDate)
     }
     var isValidLength: Bool {
-        (14...16).contains(dayCount)
+        PeriodCalendar.isValid(start: startDate, end: endDate)
     }
-    /// Billing time summed over charter trips: PU→DO + 1h each (`charterDuration`).
+    /// Trips that count toward totals. Inactive (toggled-off) trips stay
+    /// listed but are excluded from every count, hour total and stat.
+    var activeTrips: [Trip] { trips.filter(\.isActive) }
+
+    /// Billing time summed over ACTIVE charter trips: PU→DO + 1h each (`charterDuration`).
     var totalCharterDuration: TimeInterval {
-        trips.filter { $0.service == .charter }.compactMap(\.charterDuration).reduce(0, +)
+        activeTrips.filter { $0.service == .charter }.compactMap(\.charterDuration).reduce(0, +)
     }
 
     /// "Xh Ym" or "--" when no trips have enough time data.
     var formattedCharterHours: String {
-        let total = totalCharterDuration
-        guard total > 0 else { return "--" }
-        let h = Int(total) / 3_600
-        let m = (Int(total) % 3_600) / 60
-        return m > 0 ? "\(h)h \(m)m" : "\(h)h"
+        formatDurationHM(totalCharterDuration)
+    }
+}
+
+// MARK: - Pay Period Calendar
+/// Date rules for RunSheet's semi-monthly pay periods (1st–15th, 16th–end
+/// of month). All comparisons are by calendar DAY — periods created by older
+/// builds stored a time-of-day, which made overlap checks and day counts
+/// off by a day at the edges.
+enum PeriodCalendar {
+    /// Inclusive whole-day count, ignoring time-of-day.
+    static func dayCount(from start: Date, to end: Date) -> Int {
+        let cal = Calendar.current
+        let d = cal.dateComponents([.day], from: cal.startOfDay(for: start),
+                                   to: cal.startOfDay(for: end)).day ?? -1
+        return max(0, d + 1)
+    }
+
+    /// 14–16 days, or 13 when the period ends on the last day of the month
+    /// (Feb 16–28 in a non-leap year).
+    static func isValid(start: Date, end: Date) -> Bool {
+        let n = dayCount(from: start, to: end)
+        if (14...16).contains(n) { return true }
+        return n == 13 && isLastDayOfMonth(end)
+    }
+
+    static let lengthRule = "14–16 days (13 for the second half of February)"
+
+    static func isLastDayOfMonth(_ date: Date) -> Bool {
+        let cal = Calendar.current
+        guard let next = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: date)) else { return false }
+        return cal.component(.day, from: next) == 1
+    }
+
+    /// Suggested end for a start date: 1st → 15th, 16th → last day of the
+    /// month, anything else → 14-day period.
+    static func suggestedEnd(for start: Date) -> Date {
+        let cal = Calendar.current
+        let s   = cal.startOfDay(for: start)
+        let day = cal.component(.day, from: s)
+        var comps = cal.dateComponents([.year, .month], from: s)
+        if day == 1 {
+            comps.day = 15
+            return cal.date(from: comps) ?? s
+        }
+        if day == 16, let days = cal.range(of: .day, in: .month, for: s) {
+            comps.day = days.count
+            return cal.date(from: comps) ?? s
+        }
+        return cal.date(byAdding: .day, value: 13, to: s) ?? s
+    }
+
+    /// Start for the next new period: the day after the latest period ends.
+    /// With no periods — or when the last one ended weeks ago — the 1st or
+    /// 16th of the current half-month instead.
+    static func nextStart(after periods: [PayPeriod], now: Date = Date()) -> Date {
+        let cal = Calendar.current
+        var comps = cal.dateComponents([.year, .month, .day], from: now)
+        comps.day = (comps.day ?? 1) >= 16 ? 16 : 1
+        let currentHalf = cal.date(from: comps) ?? cal.startOfDay(for: now)
+        if let lastEnd = periods.map(\.endDate).max(),
+           let next = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: lastEnd)),
+           next >= (cal.date(byAdding: .day, value: -20, to: currentHalf) ?? currentHalf) {
+            return next
+        }
+        return currentHalf
+    }
+
+    /// True when two day ranges share at least one calendar day.
+    static func overlaps(_ aStart: Date, _ aEnd: Date, _ bStart: Date, _ bEnd: Date) -> Bool {
+        let cal = Calendar.current
+        let a0 = cal.startOfDay(for: aStart), a1 = cal.startOfDay(for: aEnd)
+        let b0 = cal.startOfDay(for: bStart), b1 = cal.startOfDay(for: bEnd)
+        return !(a1 < b0 || a0 > b1)
+    }
+
+    /// Start-of-first-day … last second of the last day — for date pickers,
+    /// so a trip on the period's final day is always selectable.
+    static func dayRange(_ start: Date, _ end: Date) -> ClosedRange<Date> {
+        let cal = Calendar.current
+        let lo = cal.startOfDay(for: min(start, end))
+        let hiDay = cal.startOfDay(for: max(start, end))
+        let hi = cal.date(byAdding: DateComponents(day: 1, second: -1), to: hiDay) ?? hiDay
+        return lo...hi
     }
 }
 
@@ -435,10 +524,11 @@ extension PayPeriod {
             var y: CGFloat = 130
 
             // ── Stats row ──────────────────────────────────────────────────
-            let airportCount = trips.filter { $0.service == .airport }.count
-            let charterCount = trips.filter { $0.service == .charter }.count
+            let counted      = activeTrips
+            let airportCount = counted.filter { $0.service == .airport }.count
+            let charterCount = counted.filter { $0.service == .charter }.count
             let stats: [(String, String, UIColor)] = [
-                ("TRIPS",        "\(trips.count)",               oceanDeep),
+                ("TRIPS",        "\(counted.count)",             oceanDeep),
                 ("AIRPORT",      "\(airportCount)",              oceanDeep),
                 ("CHARTER",      "\(charterCount)",              oceanDeep),
                 ("CHARTER HRS",  self.formattedCharterHours,     coralColor),
@@ -487,10 +577,12 @@ extension PayPeriod {
 
             for (idx, trip) in sorted.enumerated() {
                 let hasNotes = !trip.notes.isEmpty
+                // Inactive trips stay on the report, marked, but aren't in the totals.
+                let clientLabel = trip.isActive ? trip.clientName : "\(trip.clientName) (inactive)"
                 // Dynamic row height: long client / custom vehicle / service
                 // names wrap and notes can span several lines — measure all
                 // of them so rows never overlap.
-                let clientH = measureText(trip.clientName,
+                let clientH = measureText(clientLabel,
                                           font: .systemFont(ofSize: 10, weight: .medium),
                                           width: cols[3].1 - 4)
                 let vehicleH = measureText(trip.vehicle.rawValue,
@@ -525,7 +617,8 @@ extension PayPeriod {
                     (dateStr,            cols[0].1, .systemFont(ofSize: 10, weight: .semibold), oceanDeep),
                     (trip.vehicle.rawValue, cols[1].1, .systemFont(ofSize: 10), .black),
                     (trip.service.rawValue, cols[2].1, .systemFont(ofSize: 10), .black),
-                    (trip.clientName,    cols[3].1, .systemFont(ofSize: 10, weight: .medium), .black),
+                    (clientLabel,        cols[3].1, .systemFont(ofSize: 10, weight: .medium),
+                                         trip.isActive ? UIColor.black : UIColor.gray),
                     (trip.formattedPickup   == "--" ? "" : trip.formattedPickup,   cols[4].1, .systemFont(ofSize: 9), .darkGray),
                     (trip.formattedDropoff  == "--" ? "" : trip.formattedDropoff,  cols[5].1, .systemFont(ofSize: 9), .darkGray),
                     (trip.formattedLeftBase == "--" ? "" : trip.formattedLeftBase, cols[6].1, .systemFont(ofSize: 9), .darkGray),
@@ -572,8 +665,8 @@ private func measureText(_ text: String, font: UIFont, width: CGFloat) -> CGFloa
 // MARK: - CSV Export Helper
 extension PayPeriod {
     var csvString: String {
-        var rows: [String] = ["Date,Vehicle,Service,Client,PU Time,DO Time,Left Base,Back Base,Notes"]
-        for t in trips {
+        var rows: [String] = ["Date,Vehicle,Service,Client,PU Time,DO Time,Left Base,Back Base,Notes,Billed Hrs"]
+        for t in trips.sorted(by: { $0.date < $1.date }) {
             let row = [
                 csvQuote(t.formattedDate),
                 csvQuote(t.vehicle.rawValue),   // custom names may contain commas
@@ -583,11 +676,22 @@ extension PayPeriod {
                 t.formattedDropoff,
                 t.formattedLeftBase,
                 t.formattedBackBase,
-                csvQuote(t.notes)
+                csvQuote(t.notes),
+                t.csvBilledHours
             ].joined(separator: ",")
             rows.append(row)
         }
         return rows.joined(separator: "\n")
+    }
+}
+
+extension Trip {
+    /// Billed charter hours as a decimal ("4.50") for the CSV "Billed Hrs"
+    /// column. Blank for non-charter, inactive, or untimed trips. Kept as the
+    /// LAST column so the CSV importer (positional) still reads old and new files.
+    var csvBilledHours: String {
+        guard isActive, service == .charter, let d = charterDuration else { return "" }
+        return String(format: "%.2f", d / 3_600)
     }
 }
 
@@ -605,13 +709,14 @@ func csvQuote(_ s: String) -> String {
 /// Single source of truth for the numbers shown on the Stats screen and in the
 /// PDF export. `charterDuration` (drop-off − pickup, +1h travel) is the billing
 /// span of a trip; charter hours sum that over charter trips, duty hours over all.
+/// Only ACTIVE trips are counted.
 struct TripStats {
     let total:        Int
     let airport:      Int
     let charter:      Int
     let uniqueDays:   Int
     let charterSeconds: Double          // billing span (charterDuration) summed over charter trips
-    let dutySeconds:    Double          // duty span summed over ALL trips
+    let dutySeconds:    Double          // duty time over active trips, overlaps counted once
     let longestCharterSeconds: Double?
     let weekdayCounts:  [Int]           // 7 entries, index 0 = Sunday … 6 = Saturday
     let serviceCounts:  [(ServiceType, Int)]
@@ -619,7 +724,9 @@ struct TripStats {
     /// Count of charter trips that actually have a measurable duration (≥2 times).
     let charterWithDuration: Int
 
-    init(_ trips: [Trip]) {
+    init(_ allTrips: [Trip]) {
+        // Inactive trips are listed in the app but never counted.
+        let trips  = allTrips.filter(\.isActive)
         total      = trips.count
         airport    = trips.filter { $0.service == .airport }.count
         charter    = trips.filter { $0.service == .charter }.count
@@ -629,7 +736,7 @@ struct TripStats {
         let charterDurations = charterTrips.compactMap(\.charterDuration)
         charterSeconds        = charterDurations.reduce(0, +)
         charterWithDuration   = charterDurations.count
-        dutySeconds           = trips.compactMap(\.dutySpan).reduce(0, +)
+        dutySeconds           = Self.mergedSeconds(trips.compactMap(\.dutyInterval))
         longestCharterSeconds = charterDurations.max()
 
         var wk = [Int](repeating: 0, count: 7)
@@ -639,6 +746,23 @@ struct TripStats {
 
         serviceCounts = Self.tally(trips.map(\.service), builtInsFirst: ServiceType.builtIns)
         vehicleCounts = Self.tally(trips.map(\.vehicle), builtInsFirst: Vehicle.builtIns)
+    }
+
+    /// Total time covered by `intervals`, counting overlaps once — two trips
+    /// running at the same time are one stretch of duty, not two.
+    static func mergedSeconds(_ intervals: [DateInterval]) -> Double {
+        var total: Double = 0
+        var current: DateInterval? = nil
+        for iv in intervals.sorted(by: { $0.start < $1.start }) {
+            if let c = current, iv.start <= c.end {
+                current = DateInterval(start: c.start, end: max(c.end, iv.end))
+            } else {
+                if let c = current { total += c.duration }
+                current = iv
+            }
+        }
+        if let c = current { total += c.duration }
+        return total
     }
 
     /// Counts occurrences of each value, listing the built-ins (in their canonical
@@ -658,7 +782,7 @@ struct TripStats {
     }
 
     var avgTripsPerDay:   Double { uniqueDays > 0 ? Double(total) / Double(uniqueDays) : 0 }
-    /// Average duty time per charter trip that has time data (excludes charter
+    /// Average BILLED time per charter trip that has time data (excludes charter
     /// trips with no/insufficient times so they don't drag the average down).
     var avgCharterSeconds: Double { charterWithDuration > 0 ? charterSeconds / Double(charterWithDuration) : 0 }
 
