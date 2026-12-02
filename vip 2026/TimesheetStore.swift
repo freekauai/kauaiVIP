@@ -226,9 +226,52 @@ class TimesheetStore: ObservableObject {
     }
 
     // MARK: - Trip CRUD
-    func addTrip(_ trip: Trip, toPeriod periodID: UUID) {
+    /// Adds a trip. `index` restores a trip to an exact slot (delete → Undo).
+    /// Otherwise, in a custom-ordered period the new trip goes on TOP (the
+    /// list reads newest-first); in automatic order position doesn't matter.
+    func addTrip(_ trip: Trip, toPeriod periodID: UUID, at index: Int? = nil) {
         guard let idx = periods.firstIndex(where: { $0.id == periodID }) else { return }
-        periods[idx].trips.append(trip)
+        if let index {
+            periods[idx].trips.insert(trip, at: min(max(index, 0), periods[idx].trips.count))
+        } else if periods[idx].hasManualOrder {
+            periods[idx].trips.insert(trip, at: 0)
+        } else {
+            periods[idx].trips.append(trip)
+        }
+        save()
+    }
+
+    /// Adds several trips with ONE disk write (paste import). Same placement
+    /// rule as `addTrip`: on top in a custom-ordered period (keeping the
+    /// batch's own order), appended otherwise.
+    func addTrips(_ trips: [Trip], toPeriod periodID: UUID) {
+        guard !trips.isEmpty,
+              let idx = periods.firstIndex(where: { $0.id == periodID }) else { return }
+        if periods[idx].hasManualOrder {
+            periods[idx].trips.insert(contentsOf: trips, at: 0)
+        } else {
+            periods[idx].trips.append(contentsOf: trips)
+        }
+        save()
+    }
+
+    /// Saves a custom trip order for a period (from Reorder Trips). Any trip
+    /// not in `orderedIDs` (e.g. added meanwhile) keeps its relative place at the end.
+    func reorderTrips(_ orderedIDs: [UUID], inPeriod periodID: UUID) {
+        guard let pIdx = periods.firstIndex(where: { $0.id == periodID }) else { return }
+        let current = periods[pIdx].trips
+        var byID = Dictionary(uniqueKeysWithValues: current.map { ($0.id, $0) })
+        var ordered: [Trip] = orderedIDs.compactMap { byID.removeValue(forKey: $0) }
+        ordered.append(contentsOf: current.filter { byID[$0.id] != nil })
+        periods[pIdx].trips = ordered
+        periods[pIdx].isManuallyOrdered = true
+        save()
+    }
+
+    /// Returns a period to automatic (date/time) ordering.
+    func resetTripOrder(inPeriod periodID: UUID) {
+        guard let pIdx = periods.firstIndex(where: { $0.id == periodID }) else { return }
+        periods[pIdx].isManuallyOrdered = nil
         save()
     }
 
@@ -239,15 +282,21 @@ class TimesheetStore: ObservableObject {
         save()
     }
 
-    func deleteTrip(_ trip: Trip, fromPeriod periodID: UUID) {
-        guard let pIdx = periods.firstIndex(where: { $0.id == periodID }) else { return }
+    /// Removes a trip; returns its former index so Undo can put it back in place.
+    @discardableResult
+    func deleteTrip(_ trip: Trip, fromPeriod periodID: UUID) -> Int? {
+        guard let pIdx = periods.firstIndex(where: { $0.id == periodID }) else { return nil }
+        let tIdx = periods[pIdx].trips.firstIndex { $0.id == trip.id }
         periods[pIdx].trips.removeAll { $0.id == trip.id }
         save()
+        return tIdx
     }
 
     // MARK: - All-Trips CSV Export
     var allTripsCsvString: String {
-        var rows = ["Period,Date,Vehicle,Service,Client,PU Time,DO Time,Left Base,Back Base,Notes"]
+        // "Billed Hrs" last, matching the per-period CSV — the importer reads
+        // columns positionally from Date, so a trailing column is ignored.
+        var rows = ["Period,Date,Vehicle,Service,Client,PU Time,DO Time,Left Base,Back Base,Notes,Billed Hrs"]
         for period in periods {
             for t in period.trips.sorted(by: { $0.date < $1.date }) {
                 let row = [
@@ -260,7 +309,8 @@ class TimesheetStore: ObservableObject {
                     t.formattedDropoff,
                     t.formattedLeftBase,
                     t.formattedBackBase,
-                    csvQuote(t.notes)
+                    csvQuote(t.notes),
+                    t.csvBilledHours
                 ].joined(separator: ",")
                 rows.append(row)
             }

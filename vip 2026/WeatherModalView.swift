@@ -270,7 +270,7 @@ struct WeatherModalView: View {
                         HStack(spacing: 10) {
                             Image(systemName: item.icon)
                                 .font(.system(size: 16))
-                                .foregroundColor(Color(hex: "4FC3F7"))
+                                .foregroundColor(AppTheme.surf)
                                 .frame(width: 22)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(item.id)
@@ -499,7 +499,7 @@ struct SurfSpotsMapView: View {
         VStack(spacing: 2) {
             ZStack {
                 Circle()
-                    .fill(rankNum != nil ? AppTheme.coral : Color(hex: "0288D1"))
+                    .fill(rankNum != nil ? AppTheme.accentFill : Color(hex: "0288D1"))
                     .frame(width: diameter, height: diameter)
                     .shadow(color: .black.opacity(0.4), radius: 4)
                 if let rankNum {
@@ -532,7 +532,7 @@ struct SurfSpotsMapView: View {
                 Button { selected = spot } label: {
                     HStack(spacing: 12) {
                         ZStack {
-                            Circle().fill(AppTheme.coral).frame(width: 28, height: 28)
+                            Circle().fill(AppTheme.accentFill).frame(width: 28, height: 28)
                             Text("\(idx + 1)").font(.system(size: 15, weight: .black)).foregroundColor(.white)
                         }
                         VStack(alignment: .leading, spacing: 2) {
@@ -541,7 +541,7 @@ struct SurfSpotsMapView: View {
                         }
                         Spacer()
                         VStack(alignment: .trailing, spacing: 2) {
-                            Text(r?.waveHeightFt ?? "—").font(.system(size: 16, weight: .bold)).foregroundColor(Color(hex: "4FC3F7"))
+                            Text(r?.waveHeightFt ?? "—").font(.system(size: 16, weight: .bold)).foregroundColor(AppTheme.surf)
                             Text("swell \(r?.swellHeightFt ?? "—")").font(.system(size: 11)).foregroundColor(AppTheme.textTertiary)
                         }
                         Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundColor(AppTheme.textTertiary)
@@ -609,7 +609,7 @@ struct SurfSpotsMapView: View {
                     .foregroundColor(.white)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 11)
-                    .background(AppTheme.coral)
+                    .background(AppTheme.accentFill)
                     .cornerRadius(AppTheme.buttonRadius)
             }
             .padding(.horizontal, 16)
@@ -624,7 +624,7 @@ struct SurfSpotsMapView: View {
         HStack(spacing: 10) {
             Image(systemName: icon)
                 .font(.system(size: 15))
-                .foregroundColor(Color(hex: "4FC3F7"))
+                .foregroundColor(AppTheme.surf)
                 .frame(width: 20)
             VStack(alignment: .leading, spacing: 2) {
                 Text(label).font(.system(size: 11)).foregroundColor(AppTheme.textTertiary)

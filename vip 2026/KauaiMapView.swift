@@ -149,7 +149,7 @@ struct KauaiMapView: View {
                     .foregroundColor(.white)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 3)
-                    .background(AppTheme.coral)
+                    .background(AppTheme.accentFill)
                     .cornerRadius(5)
             }
         }
@@ -231,7 +231,7 @@ struct KauaiMapView: View {
                         .foregroundColor(.white)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 10)
-                        .background(AppTheme.coral)
+                        .background(AppTheme.accentFill)
                         .cornerRadius(AppTheme.buttonRadius)
                 }
 

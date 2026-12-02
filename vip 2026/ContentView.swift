@@ -138,7 +138,7 @@ private struct LockScreenView: View {
                         .foregroundColor(.white)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 15)
-                        .background(AppTheme.coral)
+                        .background(AppTheme.accentFill)
                         .cornerRadius(AppTheme.buttonRadius)
                     }
                     .padding(.horizontal, 48)

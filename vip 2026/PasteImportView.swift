@@ -487,6 +487,7 @@ struct PasteImportView: View {
     private func approve() {
         guard !didApprove else { return }   // double-tap → double-add guard
         didApprove = true
+        var newTrips: [Trip] = []
         for p in parsed where p.include {
             var trip = Trip()
             trip.date        = p.date
@@ -498,8 +499,9 @@ struct PasteImportView: View {
                 trip.hasPUTime  = true
                 trip.pickupTime = pu
             }
-            store.addTrip(trip, toPeriod: periodID)
+            newTrips.append(trip)
         }
+        store.addTrips(newTrips, toPeriod: periodID)   // one save, not one per trip
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         dismiss()
     }

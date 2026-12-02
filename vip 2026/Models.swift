@@ -337,8 +337,36 @@ struct PayPeriod: Identifiable, Codable, Hashable {
     var startDate: Date
     var endDate:   Date
     var trips:     [Trip] = []
+    /// true = the driver dragged trips into a custom order (Reorder Trips),
+    /// and `trips` array order IS the display order. nil/false = automatic
+    /// (newest day first, latest start time on top). Optional so periods
+    /// saved by older builds — which lack the key — still decode.
+    var isManuallyOrdered: Bool? = nil
 
     // MARK: Computed
+
+    var hasManualOrder: Bool { isManuallyOrdered ?? false }
+
+    /// Automatic order: newest day first; within a day, latest start on top.
+    /// Each trip's sort key is computed once (O(n) calendar calls) — the
+    /// period screen re-evaluates this every second for the countdown tick.
+    var autoSortedTrips: [Trip] {
+        trips
+            .map { (trip: $0,
+                    day:  Calendar.current.startOfDay(for: $0.date),
+                    time: $0.earliestEnteredTime ?? $0.date) }   // anchored to trip date
+            .sorted { a, b in
+                if a.day != b.day { return a.day > b.day }
+                return a.time > b.time
+            }
+            .map(\.trip)
+    }
+
+    /// What the period screen shows: the driver's custom order when set,
+    /// otherwise the automatic order. Exports (PDF/CSV) stay chronological.
+    var displayTrips: [Trip] {
+        hasManualOrder ? trips : autoSortedTrips
+    }
     var label: String {
         let startFmt = startDate.formatted(.dateTime.month(.abbreviated).day())
         let endFmt   = endDate.formatted(.dateTime.month(.abbreviated).day().year())

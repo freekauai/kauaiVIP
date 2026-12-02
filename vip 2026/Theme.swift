@@ -20,6 +20,10 @@ enum AppTheme {
 
     // Accent — primary CTA / highlights (blue in the Blue themes, coral otherwise)
     static var coral: Color { resolve(\.accent) }
+    /// Accent for FILLS that carry white text/icons (buttons, badges, pins).
+    /// A shade deeper than `coral` so white on it reaches ≥ 4.5:1 — the
+    /// text-accent `coral` stays bright so it reads on dark cards.
+    static var accentFill: Color { resolve(\.accentFill) }
 
     // Text
     static var textPrimary:   Color { resolve(\.textPrimary) }
@@ -28,14 +32,19 @@ enum AppTheme {
 
     // "Success"/positive accent — theme-matched (teal/sky, never green).
     static var success: Color { resolve(\.success) }
+    /// Text/icon color to put ON a `success` fill (e.g. the LIVE badge).
+    static var onSuccess: Color { resolve(\.onSuccess) }
 
-    // Status (shared across all themes)
-    static let warning      = Color(hex: "FFC107")
-    static let error        = Color(hex: "F44336")
-    static let info         = Color(hex: "2196F3")
+    // Status — per theme. Light themes use deeper shades: the old shared
+    // amber FFC107 was 1.6:1 on white cards (Charter Hrs, "Check times").
+    static var warning: Color { resolve(\.warning) }
+    static var error:   Color { resolve(\.error) }
+    static var info:    Color { resolve(\.info) }
+    /// Surf/wave accent (weather + surf map).
+    static var surf:    Color { resolve(\.surf) }
 
     /// Resolves a palette color for the currently-selected theme.
-    private static func resolve(_ key: KeyPath<ThemePalette, Color>) -> Color {
+    fileprivate static func resolve(_ key: KeyPath<ThemePalette, Color>) -> Color {
         switch UserDefaults.standard.string(forKey: "appTheme") ?? "blueLight" {
         case "light":     return ThemePalette.classicLight[keyPath: key]
         case "dark":      return ThemePalette.classicDark[keyPath: key]
@@ -73,27 +82,53 @@ enum AppTheme {
 // MARK: - Theme Palettes
 /// One palette per selectable theme. Blue themes use a popular azure/blue
 /// (Tailwind blue-600 / blue-500) as the accent and blue-tinted surfaces.
+// Contrast targets (WCAG, measured against the card color): body text and
+// small labels ≥ 4.5:1 where practical, tertiary labels ≥ ~4:1, icons ≥ 3:1.
 private struct ThemePalette {
     let bg, card, border, accent, success: Color
     let textPrimary, textSecondary, textTertiary: Color
+    var accentFill: Color
+    var onSuccess: Color
+    var warning, error, info, surf: Color
+    var shadow: Color
+
+    // Shared status shades
+    static let lightStatus = (warning: Color(hex: "B45309"), error: Color(hex: "C62828"),
+                              info: Color(hex: "1565C0"), surf: Color(hex: "0277BD"))
 
     // Classic "ocean" (default light / dark) — success is a teal that fits the ocean palette
     static let classicLight = ThemePalette(
-        bg: Color(hex: "F2F6FA"), card: Color(hex: "FFFFFF"), border: Color(hex: "D5DEE7"), accent: Color(hex: "FF6B6B"), success: Color(hex: "0E9DB4"),
-        textPrimary: Color(hex: "0A1929"), textSecondary: Color(hex: "546E7A"), textTertiary: Color(hex: "78909C"))
+        bg: Color(hex: "F2F6FA"), card: Color(hex: "FFFFFF"), border: Color(hex: "D5DEE7"), accent: Color(hex: "E0474C"), success: Color(hex: "0B7A8C"),
+        textPrimary: Color(hex: "0A1929"), textSecondary: Color(hex: "546E7A"), textTertiary: Color(hex: "627D8A"),
+        accentFill: Color(hex: "D63A40"),
+        onSuccess: .white,
+        warning: lightStatus.warning, error: lightStatus.error, info: lightStatus.info, surf: lightStatus.surf,
+        shadow: .black.opacity(0.10))
 
     static let classicDark = ThemePalette(
         bg: Color(hex: "0A1929"), card: Color(hex: "1E3A5F"), border: Color(hex: "2E4A6F"), accent: Color(hex: "FF6B6B"), success: Color(hex: "2BB7C9"),
-        textPrimary: .white, textSecondary: Color(hex: "B0BEC5"), textTertiary: Color(hex: "78909C"))
+        textPrimary: .white, textSecondary: Color(hex: "B0BEC5"), textTertiary: Color(hex: "93A8B4"),
+        accentFill: Color(hex: "D63A40"),
+        onSuccess: .black,
+        warning: Color(hex: "FFC107"), error: Color(hex: "FF6B60"), info: Color(hex: "64B5F6"), surf: Color(hex: "4FC3F7"),
+        shadow: .black.opacity(0.25))
 
     // Blue (popular azure) light / dark — success is a sky-blue that matches the theme
     static let blueLight = ThemePalette(
-        bg: Color(hex: "EFF4FF"), card: Color(hex: "FFFFFF"), border: Color(hex: "D6E2FB"), accent: Color(hex: "2563EB"), success: Color(hex: "0EA5E9"),
-        textPrimary: Color(hex: "0F2547"), textSecondary: Color(hex: "44556F"), textTertiary: Color(hex: "7488A3"))
+        bg: Color(hex: "EFF4FF"), card: Color(hex: "FFFFFF"), border: Color(hex: "D6E2FB"), accent: Color(hex: "2563EB"), success: Color(hex: "0369A1"),
+        textPrimary: Color(hex: "0F2547"), textSecondary: Color(hex: "44556F"), textTertiary: Color(hex: "5A6E8C"),
+        accentFill: Color(hex: "2563EB"),
+        onSuccess: .white,
+        warning: lightStatus.warning, error: lightStatus.error, info: lightStatus.info, surf: lightStatus.surf,
+        shadow: Color(hex: "1E3A8A").opacity(0.10))
 
     static let blueDark = ThemePalette(
         bg: Color(hex: "0B1733"), card: Color(hex: "15264D"), border: Color(hex: "243B6B"), accent: Color(hex: "3B82F6"), success: Color(hex: "38BDF8"),
-        textPrimary: .white, textSecondary: Color(hex: "AEC0E0"), textTertiary: Color(hex: "7C92BC"))
+        textPrimary: .white, textSecondary: Color(hex: "AEC0E0"), textTertiary: Color(hex: "7C92BC"),
+        accentFill: Color(hex: "2563EB"),
+        onSuccess: .black,
+        warning: Color(hex: "FFC107"), error: Color(hex: "FF6B60"), info: Color(hex: "60A5FA"), surf: Color(hex: "4FC3F7"),
+        shadow: .black.opacity(0.30))
 }
 
 // MARK: - Dynamic (light/dark) Color
@@ -133,7 +168,8 @@ extension Color {
 // MARK: - Canonical Card Style Constants
 // Single source of truth consumed by both AppCardModifier and AppCard (SharedComponents).
 extension AppTheme {
-    static let cardShadowColor:  Color   = .black.opacity(0.25)
+    /// Theme-aware: a soft tint on light themes (0.25 black read as smudgy on white).
+    static var cardShadowColor:  Color   { resolve(\.shadow) }
     static let cardShadowRadius: CGFloat = 6
     static let cardShadowX:      CGFloat = 0
     static let cardShadowY:      CGFloat = 3
@@ -170,7 +206,7 @@ struct CoralButtonStyle: ButtonStyle {
     var fullWidth: Bool = true
     /// Fill color — CoralButton passes gray when disabled so the button
     /// reads as inert instead of a half-faded (still tappable-looking) accent.
-    var fillColor: Color = AppTheme.coral
+    var fillColor: Color = AppTheme.accentFill
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: AppTheme.body, weight: .bold))

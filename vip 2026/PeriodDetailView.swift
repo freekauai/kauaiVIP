@@ -17,6 +17,7 @@ struct PeriodDetailView: View {
 
     @State private var showAddTrip  = false
     @State private var showPasteImport = false
+    @State private var showReorder = false
     @State private var editingTrip: Trip? = nil
     @State private var tripToDelete: Trip? = nil
     @State private var showDeleteAlert = false
@@ -28,6 +29,7 @@ struct PeriodDetailView: View {
     @State private var undoableTrip: Trip? = nil
     // Undo toast for a just-deleted trip
     @State private var deletedTrip: Trip? = nil
+    @State private var deletedTripIndex: Int? = nil   // restores the trip to its slot on Undo
     @State private var deleteToastToken = UUID()
     @State private var toggleToastToken = UUID()
 
@@ -106,6 +108,10 @@ struct PeriodDetailView: View {
                     Button(action: { showPasteImport = true }) {
                         Label("Paste Trips from Text", systemImage: "doc.on.clipboard")
                     }
+                    Button(action: { showReorder = true }) {
+                        Label("Reorder Trips", systemImage: "arrow.up.arrow.down")
+                    }
+                    .disabled((period?.trips.count ?? 0) < 2)
                     Divider()
                     Button(action: exportPDF) {
                         Label("Export PDF", systemImage: "doc.fill")
@@ -141,7 +147,7 @@ struct PeriodDetailView: View {
                         .foregroundColor(AppTheme.textPrimary)
                     Spacer()
                     Button("Undo") {
-                        store.addTrip(dt, toPeriod: periodID)
+                        store.addTrip(dt, toPeriod: periodID, at: deletedTripIndex)
                         withAnimation { deletedTrip = nil }
                     }
                     .font(.system(size: 14, weight: .bold))
@@ -198,13 +204,17 @@ struct PeriodDetailView: View {
             TripFormView(periodID: periodID, existingTrip: nil)
                 .environmentObject(store)            // sheets don't inherit env objects
         }
+        .sheet(isPresented: $showReorder) {
+            ReorderTripsView(periodID: periodID)
+                .environmentObject(store)   // sheets don't inherit env objects
+        }
         .sheet(item: $editingTrip) { trip in
             TripFormView(periodID: periodID, existingTrip: trip)
                 .environmentObject(store)
         }
         .alert("Delete Trip?", isPresented: $showDeleteAlert, presenting: tripToDelete) { trip in
             Button("Delete", role: .destructive) {
-                store.deleteTrip(trip, fromPeriod: periodID)
+                deletedTripIndex = store.deleteTrip(trip, fromPeriod: periodID)
                 UINotificationFeedbackGenerator().notificationOccurred(.warning)
                 // Same undo toast used for activate/deactivate — restores the trip.
                 let token = UUID()
@@ -336,7 +346,9 @@ struct PeriodDetailView: View {
     // MARK: - Trips Section
     private func tripsSection(period: PayPeriod) -> some View {
         VStack(spacing: 0) {
-            SectionLabel(text: "Trips (\(period.trips.count))")
+            SectionLabel(text: period.hasManualOrder
+                         ? "Trips (\(period.trips.count)) · Custom Order"
+                         : "Trips (\(period.trips.count))")
 
             if period.trips.isEmpty {
                 EmptyStateView(
@@ -346,18 +358,9 @@ struct PeriodDetailView: View {
                 )
             } else {
                 let nextUp = nextUpTripID
-                // This body re-evaluates every second (countdown tick), so keep the
-                // sort cheap: compute each trip's key once (O(n) calendar calls)
-                // instead of inside every comparison.
-                let sorted = period.trips
-                    .map { (trip: $0,
-                            day:  Calendar.current.startOfDay(for: $0.date),
-                            time: $0.earliestEnteredTime ?? $0.date) }   // anchored to trip date
-                    .sorted { a, b in
-                        if a.day != b.day { return a.day > b.day }
-                        return a.time > b.time   // within the same day, latest start on top
-                    }
-                    .map(\.trip)
+                // Custom order when the driver set one (Reorder Trips), else
+                // newest day first / latest start on top.
+                let sorted = period.displayTrips
                 ForEach(sorted) { trip in
                     TripCard(
                         trip:             trip,
@@ -500,7 +503,7 @@ struct TripCard: View {
                         if isLive {
                             Text("LIVE")
                                 .font(.system(size: 9, weight: .bold))
-                                .foregroundColor(.black)
+                                .foregroundColor(AppTheme.onSuccess)
                                 .padding(.horizontal, 5)
                                 .padding(.vertical, 2)
                                 .background(AppTheme.success)

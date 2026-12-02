@@ -404,7 +404,7 @@ struct CoralButton: View {
             }
         }
         // Gray fill when disabled — a half-faded accent still looks tappable.
-        .buttonStyle(CoralButtonStyle(fillColor: disabled ? AppTheme.textTertiary.opacity(0.55) : AppTheme.coral))
+        .buttonStyle(CoralButtonStyle(fillColor: disabled ? AppTheme.textTertiary.opacity(0.55) : AppTheme.accentFill))
         .disabled(disabled)
     }
 }
